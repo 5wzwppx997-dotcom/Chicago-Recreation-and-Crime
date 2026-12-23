@@ -1,0 +1,49 @@
+# Negative binomial models of monthly violent crime by Chicago ward.
+# Usage, from the project folder:
+#   Rscript R/models.R data/panel_combined.csv
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(sandwich)
+  library(lmtest)
+})
+
+args <- commandArgs(trailingOnly = TRUE)
+path <- if (length(args)) args[1] else "data/panel_combined.csv"
+if (!file.exists(path)) stop("No file at ", path, ". See data/README.md.")
+
+needed <- c("ward", "ward_period", "ref_year", "ref_month",
+            "crime_count", "cum_businesses", "covid_restrictions")
+panel <- read.csv(path)
+missing_cols <- setdiff(needed, names(panel))
+if (length(missing_cols)) stop("Missing columns: ", paste(missing_cols, collapse = ", "))
+
+# Ward numbers cover different areas before and after May 2023, so each ward and
+# map period pair is its own unit with its own fixed effect.
+panel <- panel[needed] %>%
+  filter(if_all(everything(), ~ !is.na(.x))) %>%
+  mutate(ward_id = paste0(ward_period, "_ward_", ward)) %>%
+  arrange(ward_id, ref_year, ref_month) %>%
+  group_by(ward_id) %>%
+  mutate(lag0 = cum_businesses,
+         lag3 = dplyr::lag(cum_businesses, 3),
+         lag6 = dplyr::lag(cum_businesses, 6)) %>%
+  ungroup() %>%
+  as.data.frame()
+
+fit_model <- function(data, treatment) {
+  data <- data[!is.na(data[[treatment]]), ]
+  terms <- c(treatment, "factor(ward_id)", "factor(ref_year)", "factor(ref_month)")
+  # Restrictions ended in May 2021, so they drop out once six months are trimmed.
+  if (length(unique(data$covid_restrictions)) > 1) terms <- c(terms, "covid_restrictions")
+  model <- MASS::glm.nb(reformulate(terms, "crime_count"), data = data)
+  tested <- coeftest(model, vcov. = vcovCL(model, cluster = data$ward_id))
+  est <- tested[treatment, "Estimate"]
+  se <- tested[treatment, "Std. Error"]
+  data.frame(model = treatment, rows = nrow(data),
+             IRR = exp(est), low = exp(est - 1.96 * se), high = exp(est + 1.96 * se),
+             p_value = tested[treatment, "Pr(>|z|)"], theta = model$theta)
+}
+
+results <- do.call(rbind, lapply(c("lag0", "lag3", "lag6"), fit_model, data = panel))
+cat("Incidence rate ratios for gyms and recreation centers, SEs clustered by ward unit\n")
+print(format(results, digits = 4), row.names = FALSE)
