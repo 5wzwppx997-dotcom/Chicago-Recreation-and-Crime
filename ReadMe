@@ -1,0 +1,42 @@
+# Do Gyms and Recreation Centers Reduce Crime? Evidence from Chicago Wards
+
+Graduate research using R and negative binomial regression.
+
+**Question:** When gyms and recreation centers open in a Chicago ward, does violent crime fall in the months that follow?
+
+## Method
+
+- Monthly panel of Chicago's 50 wards, 2021 to 2025
+- Negative binomial models with ward, year, and month fixed effects
+- Standard errors clustered by ward
+- Same-month, 3-month, and 6-month lags
+- Chicago redrew its wards in 2023, so each ward is treated as a separate unit before and after the new map
+
+## Results
+
+| Sample | Lag | Change in monthly violent crime per added facility | p |
+| --- | --- | --- | --- |
+| Full panel, each lag modeled separately | None | 2.7% lower | 0.001 |
+| Full panel, each lag modeled separately | 3 months | 3.0% lower | 0.004 |
+| Full panel, each lag modeled separately | 6 months | 2.0% lower | 0.068 |
+| Old ward map only, 3, 6, and 9 month lags together | 6 months | 6.6% lower | 0.027 |
+
+**Takeaway:** More facilities are associated with modestly less violent crime. The full-panel estimates run from 2% to 3%. The 6.6% figure comes from a shorter sample and one specification, so I treat it as the high end.
+
+## Limits
+
+- These are associations, not proof that facilities cause less crime. Facilities may open in areas that were already improving.
+- The lags are highly correlated, so results shift depending on whether they are modeled together or apart.
+- Park counts do not change over time in this data, so ward fixed effects already absorb them. I leave them out for that reason.
+
+## Run it
+
+```
+Rscript -e 'install.packages(c("dplyr", "sandwich", "lmtest"))'
+Rscript R/make_synthetic_panel.R
+Rscript R/models.R data/synthetic_panel.csv
+```
+
+This uses fake data with a known same-month effect (IRR 0.97), which the no-lag model recovers at about 0.973. It does not reproduce the results above, which need the project panel described in [data/README.md](data/README.md).
+
+Built with AI help for drafting and debugging code.
